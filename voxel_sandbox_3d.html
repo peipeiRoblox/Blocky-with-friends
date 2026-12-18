@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voxel Sandbox 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap');
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #111827;
+      font-family: 'Inter', sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Crosshair */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 18px;
+      height: 18px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 20;
+    }
+    #crosshair::before, #crosshair::after {
+      content: '';
+      position: absolute;
+      background: rgba(255, 255, 255, 0.9);
+      box-shadow: 0 0 3px rgba(0, 0, 0, 0.8);
+      border-radius: 2px;
+    }
+    #crosshair::before {
+      top: 50%;
+      left: 0;
+      width: 100%;
+      height: 2px;
+      transform: translateY(-50%);
+    }
+    #crosshair::after {
+      left: 50%;
+      top: 0;
+      width: 2px;
+      height: 100%;
+      transform: translateX(-50%);
+    }
+    #crosshair.aim-animal::before, #crosshair.aim-animal::after {
+      background: #fb7185;
+      box-shadow: 0 0 6px rgba(251, 113, 133, 0.9);
+    }
+
+    /* Virtual Joystick */
+    #joystick-zone {
+      position: fixed;
+      bottom: 86px;
+      left: 18px;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.38);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(4px);
+      z-index: 30;
+      touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.72);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    /* Action Buttons */
+    .action-btn {
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.82), rgba(15, 23, 42, 0.92));
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      color: #f8fafc;
+      font-weight: 700;
+      font-size: 13px;
+      border-radius: 14px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.08s ease, background 0.15s ease;
+      cursor: pointer;
+      touch-action: none;
+    }
+    .action-btn:active {
+      transform: scale(0.92);
+      background: rgba(51, 65, 85, 0.95);
+    }
+    .pet-btn {
+      background: linear-gradient(145deg, #f43f5e, #be123c);
+      border-color: rgba(255, 228, 230, 0.65);
+      color: #ffffff;
+      box-shadow: 0 4px 14px rgba(244, 63, 94, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+    .pet-btn.active-pet {
+      box-shadow: 0 0 18px rgba(251, 113, 133, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+
+    /* Hotbar */
+    .hotbar-slot {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.72);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: transform 0.1s, border-color 0.15s;
+    }
+    .hotbar-slot.selected {
+      border-color: #facc15;
+      background: rgba(30, 41, 59, 0.92);
+      transform: translateY(-4px) scale(1.06);
+      box-shadow: 0 4px 12px rgba(250, 204, 21, 0.35);
+    }
+    .hotbar-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid rgba(0, 0, 0, 0.35);
+    }
+    .hotbar-label {
+      font-size: 8px;
+      color: #e2e8f0;
+      margin-top: 1px;
+      font-weight: 600;
+      line-height: 1;
+    }
+
+    @media (min-width: 768px) {
+      .hotbar-slot {
+        width: 52px;
+        height: 52px;
+      }
+      .hotbar-swatch {
+        width: 28px;
+        height: 28px;
+      }
+      .hotbar-label {
+        font-size: 9px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Center Crosshair -->
+  <div id="crosshair"></div>
+
+  <!-- Top HUD -->
+  <div class="fixed top-3 left-3 right-3 flex items-start justify-between pointer-events-none z-20">
+    <div class="bg-slate-900/65 backdrop-blur-md border border-white/15 rounded-xl px-3 py-2 text-white shadow-lg">
+      <div class="text-xs font-bold tracking-wide text-emerald-300" id="time-display">Day 12:00</div>
+      <div class="text-[11px] text-slate-200 mt-0.5" id="target-display">Exploring world</div>
+    </div>
+
+    <div class="flex gap-2 pointer-events-auto">
+      <button id="btn-inventory" class="action-btn px-3 h-10 text-xs">Inventory</button>
+      <button id="btn-lock" class="action-btn px-3 h-10 text-xs hidden md:flex">Mouse Look</button>
+    </div>
+  </div>
+
+  <!-- Virtual Mobile Joystick (Bottom Left) -->
+  <div id="joystick-zone" aria-label="Movement joystick">
+    <div id="joystick-knob"></div>
+  </div>
+
+  <!-- Right Side Action Buttons -->
+  <div class="fixed bottom-24 right-4 z-30 flex flex-col items-end gap-2.5">
+    <div class="flex gap-2.5">
+      <button id="btn-pet" class="action-btn pet-btn w-16 h-14 text-sm">"pet"</button>
+      <button id="btn-jump" class="action-btn w-16 h-14">Jump</button>
+    </div>
+    <div class="flex gap-2.5">
+      <button id="btn-use" class="action-btn w-16 h-14">Use</button>
+      <button id="btn-break" class="action-btn w-16 h-14">Break</button>
+      <button id="btn-place" class="action-btn w-16 h-14">Place</button>
+    </div>
+  </div>
+
+  <!-- Bottom Hotbar -->
+  <div class="fixed bottom-3 left-1/2 -translate-x-1/2 z-30 bg-slate-900/75 backdrop-blur-md border border-white/20 rounded-2xl p-1.5 shadow-2xl flex items-center gap-1.5 max-w-[96vw] overflow-x-auto" id="hotbar">
+  </div>
+
+  <!-- Inventory Modal -->
+  <div id="inventory-modal" class="fixed inset-0 bg-slate-950/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-slate-900 border border-white/20 rounded-2xl max-w-md w-full p-5 shadow-2xl text-white">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-bold">Inventory</h2>
+        <button id="btn-close-inv" class="action-btn px-3 h-8 text-xs">Close</button>
+      </div>
+      <p class="text-xs text-slate-300 mb-3">Select a block to equip in your active hand slot.</p>
+      <div id="inventory-grid" class="grid grid-cols-4 gap-2.5"></div>
+    </div>
+  </div>
+
+  <!-- Status Toast -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none bg-slate-900/85 border border-white/20 text-white text-xs font-semibold px-3.5 py-2 rounded-full shadow-lg opacity-0 transition-opacity duration-200"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. PROCEDURAL VOXEL TEXTURES (CanvasTexture)
+      // ============================================================
+      function makeNoiseCanvas(size, baseHex, palette, drawFn) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = baseHex;
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle pixel noise
+        const step = size / 16;
+        for (let y = 0; y < 16; y++) {
+          for (let x = 0; x < 16; x++) {
+            const c = palette[Math.floor(Math.random() * palette.length)];
+            ctx.fillStyle = c;
+            ctx.fillRect(x * step, y * step, step, step);
+          }
+        }
+        if (drawFn) drawFn(ctx, size, step);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.magFilter = THREE.NearestFilter;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        return tex;
+      }
+
+      const textures = {
+        grassTop: makeNoiseCanvas(64, '#5a9c3f', ['#55943b', '#63ab46', '#4d8735', '#6bb54c']),
+        grassSide: makeNoiseCanvas(64, '#7c5333', ['#734b2c', '#855a38', '#6b4528', '#8f623d'], (ctx, s, st) => {
+          for (let x = 0; x < 16; x++) {
+            const h = 3 + ((x * 7) % 3);
+            for (let y = 0; y < h; y++) {
+              ctx.fillStyle = y === 0 ? '#65ad47' : '#539139';
+              ctx.fillRect(x * st, y * st, st, st);
+            }
+          }
+        }),
+        dirt: makeNoiseCanvas(64, '#7c5333', ['#70492b', '#875c39', '#664226', '#91643f']),
+        stone: makeNoiseCanvas(64, '#80848a', ['#75797f', '#8c9096', '#6b6f75', '#969aa0']),
+        brick: makeNoiseCanvas(64, '#a64d3c', ['#994233', '#b35644', '#8c3a2b'], (ctx, s) => {
+          ctx.fillStyle = '#d1ccc7';
+          for (let r = 0; r < 4; r++) {
+            const y = r * 16;
+            ctx.fillRect(0, y, s, 2);
+            const offset = (r % 2) * 16;
+            ctx.fillRect(offset, y, 2, 16);
+            ctx.fillRect((offset + 32) % s, y, 2, 16);
+          }
+        }),
+        wood: makeNoiseCanvas(64, '#6b482c', ['#5c3c24', '#785234', '#4f331e'], (ctx, s) => {
+          ctx.fillStyle = 'rgba(40,24,12,0.45)';
+          for (let x = 0; x < s; x += 8) ctx.fillRect(x, 0, 2, s);
+        }),
+        woodTop: makeNoiseCanvas(64, '#9c7852', ['#8f6b47', '#ab865e', '#82603e'], (ctx, s) => {
+          ctx.strokeStyle = '#6b4a2e';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(8, 8, s - 16, s - 16);
+          ctx.strokeRect(20, 20, s - 40, s - 40);
+        }),
+        leaves: makeNoiseCanvas(64, '#3e7a2b', ['#356b24', '#498c33', '#2e5e1f', '#549c3c']),
+        water: makeNoiseCanvas(64, '#2f84d4', ['#2b7ac4', '#3890e0', '#256fb3', '#429ae8']),
+        door: makeNoiseCanvas(64, '#8c5a32', ['#7d4e2a', '#99643a', '#734725'], (ctx, s) => {
+          ctx.fillStyle = '#5c381c';
+          ctx.fillRect(8, 8, s - 16, 18);
+          ctx.fillRect(8, 34, s - 16, 22);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(s - 14, 30, 5, 5);
+        }),
+        windowFrame: makeNoiseCanvas(64, '#d9f0ff', ['#cce9ff', '#e6f6ff'], (ctx, s) => {
+          ctx.strokeStyle = '#6e4726';
+          ctx.lineWidth = 8;
+          ctx.strokeRect(0, 0, s, s);
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(s / 2, 0); ctx.lineTo(s / 2, s);
+          ctx.moveTo(0, s / 2); ctx.lineTo(s, s / 2);
+          ctx.stroke();
+        }),
+        skin: makeNoiseCanvas(32, '#e2b494', ['#d9a886', '#e8be9e', '#d19f7d'])
+      };
+
+      // ============================================================
+      // 2. BLOCK TYPES & MATERIALS
+      // ============================================================
+      const BLOCK_TYPES = [
+        { id: 'grass', name: 'Grass', color: '#5a9c3f' },
+        { id: 'dirt', name: 'Dirt', color: '#7c5333' },
+        { id: 'stone', name: 'Stone', color: '#80848a' },
+        { id: 'brick', name: 'Brick', color: '#a64d3c' },
+        { id: 'wood', name: 'Wood', color: '#6b482c' },
+        { id: 'leaves', name: 'Leaves', color: '#3e7a2b' },
+        { id: 'torch', name: 'Torch', color: '#fbbf24' },
+        { id: 'door', name: 'Door', color: '#8c5a32' },
+        { id: 'window', name: 'Window', color: '#93c5fd' },
+        { id: 'water', name: 'Water', color: '#2f84d4' }
+      ];
+
+      const materials = {
+        grass: [
+          new THREE.MeshLambertMaterial({ map: textures.grassSide }),
+          new THREE.MeshLambertMaterial({ map: textures.grassSide }),
+          new THREE.MeshLambertMaterial({ map: textures.grassTop }),
+          new THREE.MeshLambertMaterial({ map: textures.dirt }),
+          new THREE.MeshLambertMaterial({ map: textures.grassSide }),
+          new THREE.MeshLambertMaterial({ map: textures.grassSide })
+        ],
+        dirt: new THREE.MeshLambertMaterial({ map: textures.dirt }),
+        stone: new THREE.MeshLambertMaterial({ map: textures.stone }),
+        brick: new THREE.MeshLambertMaterial({ map: textures.brick }),
+        wood: [
+          new THREE.MeshLambertMaterial({ map: textures.wood }),
+          new THREE.MeshLambertMaterial({ map: textures.wood }),
+          new THREE.MeshLambertMaterial({ map: textures.woodTop }),
+          new THREE.MeshLambertMaterial({ map: textures.woodTop }),
+          new THREE.MeshLambertMaterial({ map: textures.wood }),
+          new THREE.MeshLambertMaterial({ map: textures.wood })
+        ],
+        leaves: new THREE.MeshLambertMaterial({ map: textures.leaves }),
+        water: new THREE.MeshLambertMaterial({ map: textures.water, transparent: true, opacity: 0.68 }),
+        door: new THREE.MeshLambertMaterial({ map: textures.door }),
+        windowClosed: new THREE.MeshLambertMaterial({ map: textures.windowFrame, transparent: true, opacity: 0.85 }),
+        windowOpen: new THREE.MeshLambertMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.16, wireframe: true })
+      };
+
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const waterGeo = new THREE.BoxGeometry(1, 0.85, 1);
+      const doorGeo = new THREE.BoxGeometry(0.96, 1.96, 0.18);
+      const windowGeo = new THREE.BoxGeometry(0.98, 0.98, 0.16);
+      const torchStickGeo = new THREE.BoxGeometry(0.14, 0.6, 0.14);
+      const torchFlameGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+
+      // ============================================================
+      // 3. THREE.JS SCENE, RENDERER & LIGHTING (Day/Night Cycle)
+      // ============================================================
+      const canvas = document.getElementById('game-canvas');
+      const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x87ceeb);
+      scene.fog = new THREE.Fog(0x87ceeb, 18, 48);
+
+      const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.05, 90);
+      const playerRig = new THREE.Group(); // Body/camera rig for movement and petting rocking motion
+      scene.add(playerRig);
+
+      const pitchPivot = new THREE.Group();
+      pitchPivot.position.set(0, 1.62, 0);
+      playerRig.add(pitchPivot);
+      pitchPivot.add(camera);
+
+      // Ambient & Directional Light
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f6212, 0.85);
+      scene.add(hemiLight);
+
+      const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+      sunLight.position.set(20, 35, 15);
+      scene.add(sunLight);
+
+      // Sun & Moon Visuals
+      const sunMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(4, 4, 4),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      scene.add(sunMesh);
+
+      const moonMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(3, 3, 3),
+        new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })
+      );
+      scene.add(moonMesh);
+
+      // ============================================================
+      // 4. FIRST-PERSON ARMS (Left, Right, and LONGER THIRD CENTER-LOWER ARM)
+      // ============================================================
+      const armsGroup = new THREE.Group();
+      camera.add(armsGroup);
+
+      const armMat = new THREE.MeshLambertMaterial({ map: textures.skin });
+      const sleeveMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+      const thirdSleeveMat = new THREE.MeshLambertMaterial({ color: 0xbe123c });
+
+      // Left Arm
+      const leftArm = new THREE.Group();
+      const leftHand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.56), armMat);
+      const leftSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.22), sleeveMat);
+      leftSleeve.position.set(0, 0, 0.22);
+      leftArm.add(leftHand, leftSleeve);
+      leftArm.position.set(-0.42, -0.32, -0.38);
+      leftArm.rotation.set(0.18, -0.18, 0.08);
+      armsGroup.add(leftArm);
+
+      // Right Arm
+      const rightArm = new THREE.Group();
+      const rightHand = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.56), armMat);
+      const rightSleeve = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.22), sleeveMat);
+      rightSleeve.position.set(0, 0, 0.22);
+      rightArm.add(rightHand, rightSleeve);
+      rightArm.position.set(0.42, -0.32, -0.38);
+      rightArm.rotation.set(0.18, 0.18, -0.08);
+      armsGroup.add(rightArm);
+
+      // THIRD ARM: Noticeably longer, between left & right, slightly lower & slightly further back,
+      // extending forward toward center crosshair. COMPLETELY MOTIONLESS during petting.
+      const thirdArm = new THREE.Group();
+      const thirdArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 1.05), armMat);
+      thirdArmMesh.position.set(0, 0, -0.38);
+      const thirdSleeveMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.28), thirdSleeveMat);
+      thirdSleeveMesh.position.set(0, 0, 0.14);
+      const thirdPalm = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.08, 0.20), armMat);
+      thirdPalm.position.set(0, 0.03, -0.92);
+      thirdArm.add(thirdArmMesh, thirdSleeveMesh, thirdPalm);
+      // Positioned between left & right (x = 0), slightly lower (y = -0.44), slightly further back (z = -0.22)
+      thirdArm.position.set(0, -0.44, -0.22);
+      thirdArm.rotation.set(0.08, 0, 0);
+      armsGroup.add(thirdArm);
+
+      // ============================================================
+      // 5. WORLD DATA & BUILDERS
+      // ============================================================
+      const WORLD_SIZE = 34;
+      const HALF = Math.floor(WORLD_SIZE / 2);
+      const blocks = new Map();       // key "x,y,z" -> { type, mesh, solid, interactable, open, light }
+      const interactables = [];
+      const torchLights = [];
+      const blockMeshes = [];
+
+      function keyOf(x, y, z) {
+        return `${x},${y},${z}`;
+      }
+
+      function addBlock(x, y, z, type) {
+        const k = keyOf(x, y, z);
+        if (blocks.has(k)) removeBlock(x, y, z);
+
+        let mesh = null;
+        let solid = true;
+        let interactable = false;
+        let light = null;
+
+        if (type === 'water') {
+          mesh = new THREE.Mesh(waterGeo, materials.water);
+          mesh.position.set(x, y - 0.075, z);
+          solid = false;
+        } else if (type === 'torch') {
+          const group = new THREE.Group();
+          const stick = new THREE.Mesh(torchStickGeo, new THREE.MeshLambertMaterial({ color: 0x6b4226 }));
+          stick.position.set(0, -0.2, 0);
+          const flame = new THREE.Mesh(torchFlameGeo, new THREE.MeshBasicMaterial({ color: 0xffd166 }));
+          flame.position.set(0, 0.16, 0);
+          group.add(stick, flame);
+          group.position.set(x, y, z);
+
+          light = new THREE.PointLight(0xffae42, 1.5, 11, 1.6);
+          light.position.set(0, 0.25, 0);
+          group.add(light);
+          torchLights.push({ light, flame, phase: Math.random() * Math.PI * 2 });
+
+          mesh = group;
+          solid = false;
+          // Invisible hitbox for raycast breaking
+          const hit = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.8, 0.4), new THREE.MeshBasicMaterial({ visible: false }));
+          hit.userData = { blockKey: k, x, y, z, type };
+          group.add(hit);
+          blockMeshes.push(hit);
+        } else if (type === 'door') {
+          const pivot = new THREE.Group();
+          pivot.position.set(x - 0.48, y + 0.5, z);
+          const doorMesh = new THREE.Mesh(doorGeo, materials.door);
+          doorMesh.position.set(0.48, 0, 0);
+          doorMesh.userData = { blockKey: k, x, y, z, type: 'door' };
+          pivot.add(doorMesh);
+          mesh = pivot;
+          interactable = true;
+          blockMeshes.push(doorMesh);
+        } else if (type === 'window') {
+          mesh = new THREE.Mesh(windowGeo, materials.windowClosed);
+          mesh.position.set(x, y, z);
+          interactable = true;
+        } else {
+          mesh = new THREE.Mesh(boxGeo, materials[type] || materials.dirt);
+          mesh.position.set(x, y, z);
+        }
+
+        if (type !== 'torch' && type !== 'door') {
+          mesh.userData = { blockKey: k, x, y, z, type };
+          blockMeshes.push(mesh);
+        }
+
+        scene.add(mesh);
+        const entry = { x, y, z, type, mesh, solid, interactable, open: false, light };
+        blocks.set(k, entry);
+        if (interactable) interactables.push(entry);
+        return entry;
+      }
+
+      function removeBlock(x, y, z) {
+        const k = keyOf(x, y, z);
+        const entry = blocks.get(k);
+        if (!entry) return;
+        scene.remove(entry.mesh);
+        if (entry.light) {
+          const idx = torchLights.findIndex(t => t.light === entry.light);
+          if (idx >= 0) torchLights.splice(idx, 1);
+        }
+        // Remove from raycast array
+        for (let i = blockMeshes.length - 1; i >= 0; i--) {
+          if (blockMeshes[i].userData && blockMeshes[i].userData.blockKey === k) {
+            blockMeshes.splice(i, 1);
+          }
+        }
+        blocks.delete(k);
+      }
+
+      function getSurfaceY(x, z) {
+        for (let y = 12; y >= -4; y--) {
+          const b = blocks.get(keyOf(x, y, z));
+          if (b && b.solid && b.type !== 'leaves') return y;
+        }
+        return 0;
+      }
+
+      function buildTree(tx, ty, tz) {
+        for (let h = 1; h <= 4; h++) {
+          addBlock(tx, ty + h, tz, 'wood');
+        }
+        for (let dx = -2; dx <= 2; dx++) {
+          for (let dz = -2; dz <= 2; dz++) {
+            for (let dy = 3; dy <= 5; dy++) {
+              if (Math.abs(dx) + Math.abs(dz) > 3 && dy === 5) continue;
+              if (dx === 0 && dz === 0 && dy <= 4) continue;
+              if (Math.abs(dx) === 2 && Math.abs(dz) === 2 && dy === 5) continue;
+              if (!blocks.has(keyOf(tx + dx, ty + dy, tz + dz))) {
+                addBlock(tx + dx, ty + dy, tz + dz, 'leaves');
+              }
+            }
+          }
+        }
+      }
+
+      function buildBrickHouse(ox, oy, oz) {
+        const W = 5, D = 5, H = 3;
+        // Floor
+        for (let x = 0; x < W; x++) {
+          for (let z = 0; z < D; z++) {
+            addBlock(ox + x, oy, oz + z, 'stone');
+          }
+        }
+        // Walls
+        for (let y = 1; y <= H; y++) {
+          for (let x = 0; x < W; x++) {
+            for (let z = 0; z < D; z++) {
+              const isEdge = x === 0 || x === W - 1 || z === 0 || z === D - 1;
+              if (!isEdge) continue;
+
+              // Front Door opening
+              if (z === D - 1 && x === 2 && (y === 1 || y === 2)) {
+                if (y === 1) addBlock(ox + x, oy + y, oz + z, 'door');
+                continue;
+              }
+              // Interactive Windows
+              if (y === 2 && (
+                (x === 0 && z === 2) ||
+                (x === W - 1 && z === 2) ||
+                (z === 0 && x === 2)
+              )) {
+                addBlock(ox + x, oy + y, oz + z, 'window');
+                continue;
+              }
+              addBlock(ox + x, oy + y, oz + z, 'brick');
+            }
+          }
+        }
+        // Roof
+        for (let x = -1; x <= W; x++) {
+          for (let z = -1; z <= D; z++) {
+            addBlock(ox + x, oy + H + 1, oz + z, 'wood');
+          }
+        }
+        // Torches inside & by front door
+        addBlock(ox + 1, oy + 2, oz + D, 'torch');
+        addBlock(ox + 3, oy + 2, oz + D, 'torch');
+        addBlock(ox + 2, oy + 2, oz + 2, 'torch');
+      }
+
+      // Generate Terrain
+      for (let x = -HALF; x <= HALF; x++) {
+        for (let z = -HALF; z <= HALF; z++) {
+          // Gentle pond in one quadrant
+          const distPond = Math.hypot(x - 7, z + 6);
+          if (distPond < 4.3) {
+            addBlock(x, -2, z, 'stone');
+            addBlock(x, -1, z, 'dirt');
+            addBlock(x, 0, z, 'water');
+          } else {
+            const h = Math.round(
+              Math.sin(x * 0.16) * Math.cos(z * 0.16) * 0.7
+            );
+            addBlock(x, h - 2, z, 'stone');
+            addBlock(x, h - 1, z, 'dirt');
+            addBlock(x, h, z, 'grass');
+          }
+        }
+      }
+
+      // Flatten areas & build two Brick Houses
+      buildBrickHouse(-7, 0, -9);
+      buildBrickHouse(5, 0, 5);
+
+      // Build Trees
+      const treeCoords = [
+        [-11, -2], [-10, 8], [-4, 11], [11, -10], [12, 2], [-1, -12], [0, 12]
+      ];
+      treeCoords.forEach(([tx, tz]) => {
+        const ty = getSurfaceY(tx, tz);
+        buildTree(tx, ty, tz);
+      });
+
+      // ============================================================
+      // 6. ANIMALS (NO HOSTILE MOBS - Cows, Pigs, Sheep)
+      // ============================================================
+      const animals = [];
+      const animalHitboxes = [];
+      const hearts = [];
+
+      function createAnimal(type, x, z) {
+        const group = new THREE.Group();
+        const y = getSurfaceY(Math.round(x), Math.round(z)) + 0.5;
+        group.position.set(x, y, z);
+
+        let bodyColor = 0xffffff;
+        let headColor = 0xffffff;
+        let legColor = 0x5c4033;
+        let bodySize = [0.78, 0.62, 1.05];
+
+        if (type === 'cow') {
+          bodyColor = 0x5c4033;
+          headColor = 0x6e4e3d;
+          legColor = 0x3b2820;
+        } else if (type === 'pig') {
+          bodyColor = 0xf4a2b8;
+          headColor = 0xf7b2c4;
+          legColor = 0xe88ca5;
+          bodySize = [0.68, 0.5, 0.88];
+        } else if (type === 'sheep') {
+          bodyColor = 0xf1f5f9;
+          headColor = 0xd6cfc7;
+          legColor = 0x9ca3af;
+        }
+
+        const bodyMat = new THREE.MeshLambertMaterial({ color: bodyColor });
+        const headMat = new THREE.MeshLambertMaterial({ color: headColor });
+        const legMat = new THREE.MeshLambertMaterial({ color: legColor });
+
+        const body = new THREE.Mesh(new THREE.BoxGeometry(...bodySize), bodyMat);
+        body.position.set(0, 0.65, 0);
+        group.add(body);
+
+        // White patch for cow
+        if (type === 'cow') {
+          const patch = new THREE.Mesh(
+            new THREE.BoxGeometry(0.80, 0.3, 0.42),
+            new THREE.MeshLambertMaterial({ color: 0xf8fafc })
+          );
+          patch.position.set(0, 0.72, -0.08);
+          group.add(patch);
+        }
+
+        // Head
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.46), headMat);
+        head.position.set(0, 0.86, 0.68);
+        group.add(head);
+
+        // Eyes
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x111827 });
+        const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.04), eyeMat);
+        eyeL.position.set(-0.12, 0.92, 0.92);
+        const eyeR = eyeL.clone();
+        eyeR.position.x = 0.12;
+        group.add(eyeL, eyeR);
+
+        // Legs
+        const legs = [];
+        const legGeo = new THREE.BoxGeometry(0.18, 0.42, 0.18);
+        const legPos = [[-0.24, 0.21, 0.32], [0.24, 0.21, 0.32], [-0.24, 0.21, -0.32], [0.24, 0.21, -0.32]];
+        legPos.forEach(p => {
+          const leg = new THREE.Mesh(legGeo, legMat);
+          leg.position.set(...p);
+          group.add(leg);
+          legs.push(leg);
+        });
+
+        // Invisible unified hitbox for reliable crosshair aim
+        const hit = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 1.3, 1.45),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hit.position.set(0, 0.65, 0.1);
+        group.add(hit);
+
+        const animalObj = {
+          type,
+          group,
+          head,
+          legs,
+          hit,
+          dir: Math.random() * Math.PI * 2,
+          timer: 1 + Math.random() * 3,
+          walkPhase: Math.random() * 10,
+          isMoving: true,
+          frozen: false
+        };
+        hit.userData = { animal: animalObj };
+
+        scene.add(group);
+        animals.push(animalObj);
+        animalHitboxes.push(hit);
+      }
+
+      function spawnHeart(pos) {
+        const heart = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.16, 0.08),
+          new THREE.MeshBasicMaterial({ color: 0xfb7185 })
+        );
+        heart.position.copy(pos);
+        heart.position.y += 1.45;
+        scene.add(heart);
+        hearts.push({ mesh: heart, life: 1.1 });
+      }
+
+      // Populate peaceful animals
+      createAnimal('cow', -2, 2);
+      createAnimal('cow', 2, -2);
+      createAnimal('pig', -5, 4);
+      createAnimal('pig', 1, 7);
+      createAnimal('sheep', -8, 1);
+      createAnimal('sheep', 4, -3);
+      createAnimal('sheep', 8, 1);
+
+      // ============================================================
+      // 7. HOTBAR & INVENTORY UI
+      // ============================================================
+      let selectedBlock = 'brick';
+      const hotbarEl = document.getElementById('hotbar');
+      const invModal = document.getElementById('inventory-modal');
+      const invGrid = document.getElementById('inventory-grid');
+      const toastEl = document.getElementById('toast');
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { toastEl.style.opacity = '0'; }, 1600);
+      }
+
+      function renderHotbar() {
+        hotbarEl.innerHTML = '';
+        BLOCK_TYPES.forEach(b => {
+          const slot = document.createElement('div');
+          slot.className = 'hotbar-slot' + (selectedBlock === b.id ? ' selected' : '');
+          slot.innerHTML = `
+            <div class="hotbar-swatch" style="background:${b.color}"></div>
+            <div class="hotbar-label">${b.name}</div>
+          `;
+          slot.addEventListener('click', () => {
+            selectedBlock = b.id;
+            renderHotbar();
+            showToast(`Equipped ${b.name}`);
+          });
+          hotbarEl.appendChild(slot);
+        });
+      }
+
+      function renderInventory() {
+        invGrid.innerHTML = '';
+        BLOCK_TYPES.forEach(b => {
+          const item = document.createElement('button');
+          item.className = 'flex flex-col items-center gap-1.5 p-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 transition';
+          item.innerHTML = `
+            <div class="w-8 h-8 rounded-md border border-black/30" style="background:${b.color}"></div>
+            <span class="text-xs font-semibold">${b.name}</span>
+          `;
+          item.addEventListener('click', () => {
+            selectedBlock = b.id;
+            renderHotbar();
+            invModal.classList.add('hidden');
+            invModal.classList.remove('flex');
+            showToast(`Equipped ${b.name}`);
+          });
+          invGrid.appendChild(item);
+        });
+      }
+
+      renderHotbar();
+      renderInventory();
+
+      document.getElementById('btn-inventory').addEventListener('click', () => {
+        invModal.classList.remove('hidden');
+        invModal.classList.add('flex');
+      });
+      document.getElementById('btn-close-inv').addEventListener('click', () => {
+        invModal.classList.add('hidden');
+        invModal.classList.remove('flex');
+      });
+
+      // ============================================================
+      // 8. PLAYER MOVEMENT, CAMERA LOOK & TOUCH JOYSTICK
+      // ============================================================
+      playerRig.position.set(0, 1.5, 4);
+      let yaw = 0;
+      let pitch = 0;
+      let velY = 0;
+      let isGrounded = false;
+      const keys = {};
+      let joyX = 0, joyY = 0;
+
+      // Petting state
+      let isPetting = false;
+      let petPhase = 0;
+      let pettedAnimal = null;
+      let heartCooldown = 0;
+
+      // Keyboard Controls
+      window.addEventListener('keydown', e => {
+        keys[e.code] = true;
+        if (e.code === 'Space') jump();
+        if (e.code === 'KeyE') interactAction();
+        if (e.code === 'KeyP') startPetting();
+      });
+      window.addEventListener('keyup', e => {
+        keys[e.code] = false;
+        if (e.code === 'KeyP') stopPetting();
+      });
+
+      function jump() {
+        if (isGrounded) {
+          velY = 7.4;
+          isGrounded = false;
+        }
+      }
+
+      // Desktop Pointer Lock
+      const btnLock = document.getElementById('btn-lock');
+      btnLock.addEventListener('click', () => {
+        canvas.requestPointerLock && canvas.requestPointerLock();
+      });
+      window.addEventListener('mousemove', e => {
+        if (document.pointerLockElement === canvas) {
+          yaw -= e.movementX * 0.0024;
+          pitch = Math.max(-1.42, Math.min(1.42, pitch - e.movementY * 0.0024));
+        }
+      });
+
+      // Touch Look Drag on Canvas
+      let lookTouchId = null;
+      let lastTouchX = 0, lastTouchY = 0;
+      canvas.addEventListener('touchstart', e => {
+        if (lookTouchId === null) {
+          const t = e.changedTouches[0];
+          lookTouchId = t.identifier;
+          lastTouchX = t.clientX;
+          lastTouchY = t.clientY;
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchmove', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === lookTouchId) {
+            const dx = t.clientX - lastTouchX;
+            const dy = t.clientY - lastTouchY;
+            yaw -= dx * 0.0055;
+            pitch = Math.max(-1.42, Math.min(1.42, pitch - dy * 0.0055));
+            lastTouchX = t.clientX;
+            lastTouchY = t.clientY;
+          }
+        }
+      }, { passive: true });
+      canvas.addEventListener('touchend', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === lookTouchId) lookTouchId = null;
+        }
+      });
+
+      // Virtual Mobile Joystick
+      const joyZone = document.getElementById('joystick-zone');
+      const joyKnob = document.getElementById('joystick-knob');
+      let joyTouchId = null;
+      const MAX_R = 40;
+
+      function updateJoystick(clientX, clientY) {
+        const rect = joyZone.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        let dx = clientX - cx;
+        let dy = clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > MAX_R) {
+          dx = (dx / dist) * MAX_R;
+          dy = (dy / dist) * MAX_R;
+        }
+        joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        joyX = dx / MAX_R;
+        joyY = dy / MAX_R;
+      }
+
+      joyZone.addEventListener('touchstart', e => {
+        e.stopPropagation();
+        const t = e.changedTouches[0];
+        joyTouchId = t.identifier;
+        updateJoystick(t.clientX, t.clientY);
+      }, { passive: false });
+      joyZone.addEventListener('touchmove', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            updateJoystick(e.changedTouches[i].clientX, e.changedTouches[i].clientY);
+          }
+        }
+      }, { passive: false });
+      joyZone.addEventListener('touchend', e => {
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === joyTouchId) {
+            joyTouchId = null;
+            joyX = 0;
+            joyY = 0;
+            joyKnob.style.transform = 'translate(-50%, -50%)';
+          }
+        }
+      });
+
+      // ============================================================
+      // 9. RAYCASTING: BREAK, PLACE, INTERACT & PETTING
+      // ============================================================
+      const raycaster = new THREE.Raycaster();
+      const centerNDC = new THREE.Vector2(0, 0);
+      let aimedAnimal = null;
+      const crosshairEl = document.getElementById('crosshair');
+      const targetDisplay = document.getElementById('target-display');
+
+      function getBlockHit() {
+        raycaster.setFromCamera(centerNDC, camera);
+        const hits = raycaster.intersectObjects(blockMeshes, false);
+        return hits.length > 0 && hits[0].distance <= 6.2 ? hits[0] : null;
+      }
+
+      function breakAction() {
+        const hit = getBlockHit();
+        if (!hit) return;
+        const { x, y, z } = hit.object.userData;
+        removeBlock(x, y, z);
+        showToast('Broke block');
+      }
+
+      function placeAction() {
+        const hit = getBlockHit();
+        if (!hit || !hit.face) return;
+        const { x, y, z } = hit.object.userData;
+        const nx = x + Math.round(hit.face.normal.x);
+        const ny = y + Math.round(hit.face.normal.y);
+        const nz = z + Math.round(hit.face.normal.z);
+        addBlock(nx, ny, nz, selectedBlock);
+        showToast(`Placed ${selectedBlock}`);
+      }
+
+      function interactAction() {
+        const hit = getBlockHit();
+        if (!hit) return;
+        const entry = blocks.get(hit.object.userData.blockKey);
+        if (!entry || !entry.interactable) return;
+
+        entry.open = !entry.open;
+        if (entry.type === 'door') {
+          entry.mesh.rotation.y = entry.open ? Math.PI * 0.48 : 0;
+          entry.solid = !entry.open;
+          showToast(entry.open ? 'Door opened' : 'Door closed');
+        } else if (entry.type === 'window') {
+          entry.mesh.material = entry.open ? materials.windowOpen : materials.windowClosed;
+          entry.solid = !entry.open;
+          showToast(entry.open ? 'Window opened' : 'Window closed');
+        }
+      }
+
+      const btnPet = document.getElementById('btn-pet');
+      function startPetting() {
+        if (aimedAnimal) {
+          isPetting = true;
+          pettedAnimal = aimedAnimal;
+          pettedAnimal.frozen = true;
+          btnPet.classList.add('active-pet');
+          showToast(`Petting ${pettedAnimal.type} under chin`);
+        } else {
+          showToast('Aim at an animal to pet');
+        }
+      }
+      function stopPetting() {
+        isPetting = false;
+        pettedAnimal = null;
+        btnPet.classList.remove('active-pet');
+      }
+
+      // Wire up Action Buttons
+      document.getElementById('btn-jump').addEventListener('click', jump);
+      document.getElementById('btn-break').addEventListener('click', breakAction);
+      document.getElementById('btn-place').addEventListener('click', placeAction);
+      document.getElementById('btn-use').addEventListener('click', interactAction);
+
+      // Hold or tap to pet
+      btnPet.addEventListener('touchstart', e => { e.preventDefault(); startPetting(); });
+      btnPet.addEventListener('touchend', e => { e.preventDefault(); stopPetting(); });
+      btnPet.addEventListener('mousedown', startPetting);
+      btnPet.addEventListener('mouseup', stopPetting);
+      btnPet.addEventListener('mouseleave', stopPetting);
+
+      // ============================================================
+      // 10. MAIN LOOP (Day/Night, Physics, Animals, Petting Rock)
+      // ============================================================
+      let lastTime = performance.now();
+      let worldTime = 0.25; // Start at bright midday
+      const timeDisplay = document.getElementById('time-display');
+      const dayColor = new THREE.Color(0x87ceeb);
+      const sunsetColor = new THREE.Color(0xf97316);
+      const nightColor = new THREE.Color(0x0f172a);
+      const skyTemp = new THREE.Color();
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+
+        // --- Day / Night Cycle (full cycle ~120 seconds) ---
+        worldTime = (worldTime + dt / 120) % 1;
+        const sunAngle = worldTime * Math.PI * 2;
+        const sunY = Math.sin(sunAngle);
+        sunMesh.position.set(Math.cos(sunAngle) * 38, sunY * 38, -12);
+        moonMesh.position.set(-Math.cos(sunAngle) * 38, -sunY * 38, -12);
+        sunLight.position.copy(sunMesh.position);
+
+        if (sunY > 0.2) {
+          skyTemp.copy(dayColor);
+          sunLight.intensity = 0.95;
+          hemiLight.intensity = 0.85;
+        } else if (sunY > -0.15) {
+          const t = (sunY + 0.15) / 0.35;
+          skyTemp.copy(sunsetColor).lerp(dayColor, t);
+          sunLight.intensity = 0.35 + t * 0.6;
+          hemiLight.intensity = 0.35 + t * 0.5;
+        } else {
+          skyTemp.copy(nightColor);
+          sunLight.intensity = 0.12;
+          hemiLight.intensity = 0.22;
+        }
+        scene.background.copy(skyTemp);
+        scene.fog.color.copy(skyTemp);
+
+        const hours = Math.floor(((worldTime + 0.25) % 1) * 24);
+        const mins = Math.floor((((worldTime + 0.25) % 1) * 24 - hours) * 60);
+        const phaseLabel = sunY > 0 ? 'Day' : 'Night';
+        timeDisplay.textContent = `${phaseLabel} ${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}`;
+
+        // --- Flickering Torch Lights ---
+        for (let i = 0; i < torchLights.length; i++) {
+          const t = torchLights[i];
+          t.phase += dt * 9;
+          const flick = Math.sin(t.phase) * 0.18 + Math.cos(t.phase * 2.1) * 0.1;
+          t.light.intensity = 1.45 + flick;
+          t.flame.scale.setScalar(0.95 + flick * 0.35);
+        }
+
+        // --- Aim / Hover Check over Animals ---
+        raycaster.setFromCamera(centerNDC, camera);
+        const animalHits = raycaster.intersectObjects(animalHitboxes, false);
+        aimedAnimal = (animalHits.length > 0 && animalHits[0].distance <= 4.6)
+          ? animalHits[0].object.userData.animal
+          : null;
+
+        if (aimedAnimal || isPetting) {
+          crosshairEl.classList.add('aim-animal');
+          const active = pettedAnimal || aimedAnimal;
+          targetDisplay.textContent = `Facing ${active.type}`;
+        } else {
+          crosshairEl.classList.remove('aim-animal');
+          targetDisplay.textContent = 'Exploring world';
+        }
+
+        // --- Update Animals (FREEZE when aimed over OR while being petted) ---
+        animals.forEach(a => {
+          const shouldFreeze = (a === aimedAnimal) || (isPetting && a === pettedAnimal);
+          a.frozen = shouldFreeze;
+
+          if (shouldFreeze) {
+            // Keep completely stopped in place
+            a.legs.forEach(l => { l.rotation.x = 0; });
+            return;
+          }
+
+          a.timer -= dt;
+          if (a.timer <= 0) {
+            a.timer = 1.8 + Math.random() * 3;
+            a.dir = Math.random() * Math.PI * 2;
+            a.isMoving = Math.random() > 0.35;
+          }
+
+          if (a.isMoving) {
+            const speed = 1.15;
+            const nx = a.group.position.x + Math.sin(a.dir) * speed * dt;
+            const nz = a.group.position.z + Math.cos(a.dir) * speed * dt;
+            if (Math.abs(nx) < HALF - 2 && Math.abs(nz) < HALF - 2) {
+              a.group.position.x = nx;
+              a.group.position.z = nz;
+              a.group.position.y = getSurfaceY(Math.round(nx), Math.round(nz)) + 0.5;
+            } else {
+              a.dir += Math.PI * 0.8;
+            }
+            a.group.rotation.y = a.dir;
+            a.walkPhase += dt * 7;
+            a.legs[0].rotation.x = Math.sin(a.walkPhase) * 0.4;
+            a.legs[3].rotation.x = Math.sin(a.walkPhase) * 0.4;
+            a.legs[1].rotation.x = -Math.sin(a.walkPhase) * 0.4;
+            a.legs[2].rotation.x = -Math.sin(a.walkPhase) * 0.4;
+          } else {
+            a.legs.forEach(l => { l.rotation.x = 0; });
+          }
+        });
+
+        // --- Player Movement ---
+        let moveF = 0, moveR = 0;
+        if (keys['KeyW'] || keys['ArrowUp']) moveF += 1;
+        if (keys['KeyS'] || keys['ArrowDown']) moveF -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) moveR += 1;
+        if (keys['KeyA'] || keys['ArrowLeft']) moveR -= 1;
+        moveF -= joyY;
+        moveR += joyX;
+
+        const len = Math.hypot(moveF, moveR);
+        if (len > 1) { moveF /= len; moveR /= len; }
+
+        const speed = 5.4;
+        const forwardX = -Math.sin(yaw);
+        const forwardZ = -Math.cos(yaw);
+        const rightX = Math.cos(yaw);
+        const rightZ = -Math.sin(yaw);
+
+        const dx = (forwardX * moveF + rightX * moveR) * speed * dt;
+        const dz = (forwardZ * moveF + rightZ * moveR) * speed * dt;
+
+        const nextX = playerRig.position.x + dx;
+        const nextZ = playerRig.position.z + dz;
+        if (Math.abs(nextX) < HALF - 1) playerRig.position.x = nextX;
+        if (Math.abs(nextZ) < HALF - 1) playerRig.position.z = nextZ;
+
+        // Gravity & Grounding
+        velY -= 19.5 * dt;
+        playerRig.position.y += velY * dt;
+        const groundY = getSurfaceY(Math.round(playerRig.position.x), Math.round(playerRig.position.z)) + 0.5;
+        if (playerRig.position.y <= groundY) {
+          playerRig.position.y = groundY;
+          velY = 0;
+          isGrounded = true;
+        }
+
+        // --- Camera & Petting Body Rocking Motion ---
+        // CRITICAL: The third arm remains COMPLETELY MOTIONLESS relative to the camera.
+        // We rock the player's entire body/camera rig back and forth to perform the petting motion.
+        playerRig.rotation.y = yaw;
+        if (isPetting && pettedAnimal) {
+          petPhase += dt * 7.5;
+          const rock = Math.sin(petPhase);
+          pitchPivot.position.z = rock * 0.24; // Whole body rocks forward/backward
+          pitchPivot.rotation.x = pitch + rock * 0.06;
+
+          heartCooldown -= dt;
+          if (heartCooldown <= 0) {
+            spawnHeart(pettedAnimal.group.position);
+            heartCooldown = 0.35;
+          }
+        } else {
+          pitchPivot.position.z = THREE.MathUtils.lerp(pitchPivot.position.z, 0, 0.2);
+          pitchPivot.rotation.x = pitch;
+        }
+
+        // --- Update Heart Particles ---
+        for (let i = hearts.length - 1; i >= 0; i--) {
+          const h = hearts[i];
+          h.life -= dt;
+          h.mesh.position.y += dt * 0.9;
+          h.mesh.rotation.y += dt * 2;
+          if (h.life <= 0) {
+            scene.remove(h.mesh);
+            hearts.splice(i, 1);
+          }
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // Responsive Resize
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      window.onload = () => {
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
